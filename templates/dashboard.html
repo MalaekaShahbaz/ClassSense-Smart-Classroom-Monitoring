@@ -4,7 +4,8 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>ClassSense Dashboard</title>
 
@@ -62,7 +63,7 @@
             <p class="note">
                 Temperature and humidity graphs showing
                 simulated classroom sensor readings.
-                Graphs update every 5 seconds.
+                Graphs update every 60 seconds.
             </p>
 
             <div class="charts-grid">
@@ -102,7 +103,7 @@
 
                 <thead>
                     <tr>
-                        <th>Time</th>
+                        <th>Date &amp; Time</th>
                         <th>Temperature</th>
                         <th>Humidity</th>
                     </tr>
@@ -124,10 +125,12 @@
     </main>
 
     <!-- Load Chart.js from local static folder -->
-    <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
+    <script src="{{ url_for('static',
+                   filename='chart.umd.min.js') }}"></script>
 
     <!-- Load ClassSense Dashboard JavaScript -->
-    <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+    <script src="{{ url_for('static',
+                   filename='dashboard.js') }}"></script>
 
 </body>
 </html>

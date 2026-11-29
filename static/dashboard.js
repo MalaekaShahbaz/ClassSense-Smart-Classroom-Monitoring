@@ -5,7 +5,9 @@
  *
  * Displays simulated temperature and humidity readings.
  * Updates the dashboard, graphs and measurement history
- * automatically every 5 seconds.
+ * automatically every 60 seconds.
+ *
+ * Stage 1: Full timestamps and monitoring interval.
  */
 
 // ======================================
@@ -29,8 +31,42 @@ const readingsTable =
 
 const MAX_READINGS = 20;
 
+// Monitoring interval: 60 seconds
+const UPDATE_INTERVAL = 60000;
+
+
 // ======================================
-// 2. Create temperature and humidity graphs
+// 2. Format date and time
+// ======================================
+
+function formatFullDateTime(date) {
+    return date.toLocaleString("en-GB", {
+        weekday: "long",
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+    });
+}
+
+function formatChartDateTime(date) {
+    return date.toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+    });
+}
+
+
+// ======================================
+// 3. Create temperature and humidity graphs
 // ======================================
 
 let temperatureChart = null;
@@ -50,7 +86,6 @@ function createChart(canvasId, label, colour, unit) {
     }
 
     return new Chart(canvas, {
-
         type: "line",
 
         data: {
@@ -85,7 +120,13 @@ function createChart(canvasId, label, colour, unit) {
                 x: {
                     title: {
                         display: true,
-                        text: "Time"
+                        text: "Date and Time"
+                    },
+
+                    ticks: {
+                        maxTicksLimit: 5,
+                        maxRotation: 0,
+                        autoSkip: true
                     }
                 },
 
@@ -101,8 +142,7 @@ function createChart(canvasId, label, colour, unit) {
 }
 
 
-// Initialise graphs when Chart.js is available.
-
+// Initialise graphs
 function initialiseCharts() {
 
     if (typeof Chart === "undefined") {
@@ -110,7 +150,6 @@ function initialiseCharts() {
             "Chart.js is not loaded. " +
             "The cards and history will still update."
         );
-
         return;
     }
 
@@ -129,21 +168,20 @@ function initialiseCharts() {
     );
 }
 
+
 // ======================================
-// 3. Add a new reading to a graph
+// 4. Add new readings to graphs
 // ======================================
 
-function addReadingToChart(chart, time, value) {
+function addReadingToChart(chart, dateTime, value) {
 
     if (!chart) {
         return;
     }
 
-    chart.data.labels.push(time);
-
+    chart.data.labels.push(dateTime);
     chart.data.datasets[0].data.push(value);
 
-    // Display only the latest 20 readings.
     if (chart.data.labels.length > MAX_READINGS) {
         chart.data.labels.shift();
         chart.data.datasets[0].data.shift();
@@ -152,11 +190,12 @@ function addReadingToChart(chart, time, value) {
     chart.update("none");
 }
 
+
 // ======================================
-// 4. Update recent measurements table
+// 5. Update recent measurements table
 // ======================================
 
-function addReadingToTable(time, temperature, humidity) {
+function addReadingToTable(dateTime, temperature, humidity) {
 
     if (!readingsTable) {
         return;
@@ -165,24 +204,20 @@ function addReadingToTable(time, temperature, humidity) {
     const row = document.createElement("tr");
 
     const values = [
-        time,
+        dateTime,
         temperature.toFixed(1) + " °C",
         humidity.toFixed(1) + " %"
     ];
 
     values.forEach(value => {
-
         const cell = document.createElement("td");
 
         cell.textContent = value;
-
         row.appendChild(cell);
     });
 
-    // Newest reading appears first.
     readingsTable.prepend(row);
 
-    // Keep only the latest 20 rows.
     while (readingsTable.rows.length > MAX_READINGS) {
         readingsTable.deleteRow(
             readingsTable.rows.length - 1
@@ -190,8 +225,9 @@ function addReadingToTable(time, temperature, humidity) {
     }
 }
 
+
 // ======================================
-// 5. Fetch simulated readings from Flask
+// 6. Fetch simulated readings from Flask
 // ======================================
 
 let requestInProgress = false;
@@ -228,22 +264,26 @@ async function updateDashboard() {
             throw new Error("Invalid sensor values received");
         }
 
-        const currentTime =
-            new Date().toLocaleTimeString();
+        // Current browser date and time
+        const now = new Date();
 
-        // Update temperature card.
+        const fullDateTime = formatFullDateTime(now);
+        const chartDateTime = formatChartDateTime(now);
+
+
+        // Update temperature card
         if (temperatureElement) {
             temperatureElement.textContent =
                 temperature.toFixed(1) + " °C";
         }
 
-        // Update humidity card.
+        // Update humidity card
         if (humidityElement) {
             humidityElement.textContent =
                 humidity.toFixed(1) + " %";
         }
 
-        // Update sensor status card.
+        // Update sensor connection status
         if (statusElement) {
             statusElement.textContent =
                 data.source === "simulation"
@@ -251,31 +291,31 @@ async function updateDashboard() {
                     : "Sensor Active";
         }
 
-        // Update temperature graph.
+        // Update temperature graph
         addReadingToChart(
             temperatureChart,
-            currentTime,
+            chartDateTime,
             temperature
         );
 
-        // Update humidity graph.
+        // Update humidity graph
         addReadingToChart(
             humidityChart,
-            currentTime,
+            chartDateTime,
             humidity
         );
 
-        // Update recent measurements table.
+        // Update recent measurements table
         addReadingToTable(
-            currentTime,
+            fullDateTime,
             temperature,
             humidity
         );
 
-        // Update timestamp.
+        // Update last refreshed timestamp
         if (lastUpdatedElement) {
             lastUpdatedElement.textContent =
-                "Last updated: " + currentTime;
+                "Last updated: " + fullDateTime;
         }
 
     } catch (error) {
@@ -293,20 +333,20 @@ async function updateDashboard() {
         }
 
     } finally {
-
         requestInProgress = false;
     }
 }
 
+
 // ======================================
-// 6. Start automatic monitoring
+// 7. Start automatic monitoring
 // ======================================
 
-// Set up the graphs.
+// Initialise graphs
 initialiseCharts();
 
-// Fetch the first sensor reading.
+// Fetch first reading immediately
 updateDashboard();
 
-// Refresh every 5 seconds.
-setInterval(updateDashboard, 5000);
+// Refresh every 60 seconds
+setInterval(updateDashboard, UPDATE_INTERVAL);
