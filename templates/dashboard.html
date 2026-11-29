@@ -8,7 +8,7 @@
 
     <title>ClassSense Dashboard</title>
 
-    <!-- Dashboard CSS -->
+    <!-- ClassSense Dashboard CSS -->
     <link rel="stylesheet"
           href="{{ url_for('static', filename='style.css') }}">
 </head>
@@ -23,6 +23,7 @@
 
     <main>
 
+        <!-- Dashboard Title -->
         <h2>Classroom Environmental Dashboard</h2>
 
         <p class="note">
@@ -53,12 +54,52 @@
 
         </section>
 
-        <!-- Recent Measurements -->
+        <!-- Live Environmental Graphs -->
+        <section class="charts-section">
+
+            <h2>Live Environmental Trends</h2>
+
+            <p class="note">
+                Temperature and humidity graphs showing
+                simulated classroom sensor readings.
+                Graphs update every 5 seconds.
+            </p>
+
+            <div class="charts-grid">
+
+                <!-- Temperature Chart -->
+                <div class="chart-card">
+
+                    <h3>Temperature Trends (°C)</h3>
+
+                    <div class="chart-container">
+                        <canvas id="temperatureChart"></canvas>
+                    </div>
+
+                </div>
+
+                <!-- Humidity Chart -->
+                <div class="chart-card">
+
+                    <h3>Humidity Trends (%)</h3>
+
+                    <div class="chart-container">
+                        <canvas id="humidityChart"></canvas>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- Recent Measurements Section -->
         <section class="history">
 
             <h2>Recent Measurements</h2>
 
             <table>
+
                 <thead>
                     <tr>
                         <th>Time</th>
@@ -68,20 +109,24 @@
                 </thead>
 
                 <tbody id="readings-table">
-                    <!-- JavaScript will add readings here -->
+                    <!-- JavaScript adds new readings here -->
                 </tbody>
+
             </table>
 
         </section>
 
-        <!-- Last Updated -->
+        <!-- Last Updated Timestamp -->
         <p class="note" id="last-updated">
             Waiting for sensor readings...
         </p>
 
     </main>
 
-    <!-- JavaScript for automatic dashboard updates -->
+    <!-- Load Chart.js from local static folder -->
+    <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
+
+    <!-- Load ClassSense Dashboard JavaScript -->
     <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
 
 </body>
