@@ -4,10 +4,11 @@
  * File: static/dashboard.js
  *
  * Displays simulated temperature and humidity readings.
- * Updates the dashboard, graphs and measurement history
- * automatically every 60 seconds.
+ * Updates dashboard cards, graphs and measurement history
+ * every 60 seconds.
  *
- * Stage 1: Full timestamps and monitoring interval.
+ * Includes formatted timestamps and environmental
+ * condition indicators.
  */
 
 // ======================================
@@ -36,7 +37,7 @@ const UPDATE_INTERVAL = 60000;
 
 
 // ======================================
-// 2. Format date and time
+// 2. Date and time formatting
 // ======================================
 
 function formatFullDateTime(date) {
@@ -57,6 +58,24 @@ function formatChartDateTime(date) {
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+    });
+}
+
+function formatTableDate(date) {
+    return date.toLocaleDateString("en-GB", {
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+    });
+}
+
+function formatTableTime(date) {
+    return date.toLocaleTimeString("en-GB", {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
@@ -195,29 +214,72 @@ function addReadingToChart(chart, dateTime, value) {
 // 5. Update recent measurements table
 // ======================================
 
-function addReadingToTable(dateTime, temperature, humidity) {
+function addReadingToTable(date, temperature, humidity) {
 
     if (!readingsTable) {
         return;
     }
 
+    const formattedDate = formatTableDate(date);
+    const formattedTime = formatTableTime(date);
+
+    // Provisional environmental thresholds
+    // These are demonstration limits, not certified
+    // classroom safety standards.
+    const temperatureNormal =
+        temperature >= 18 && temperature <= 27;
+
+    const humidityNormal =
+        humidity >= 30 && humidity <= 70;
+
+    const normal =
+        temperatureNormal && humidityNormal;
+
+    // Create a new table row
     const row = document.createElement("tr");
 
+    // Add the four measurement columns
     const values = [
-        dateTime,
-        temperature.toFixed(1) + " °C",
-        humidity.toFixed(1) + " %"
+        formattedDate,
+        formattedTime,
+        temperature.toFixed(1),
+        humidity.toFixed(1)
     ];
 
     values.forEach(value => {
         const cell = document.createElement("td");
-
         cell.textContent = value;
         row.appendChild(cell);
     });
 
+    // Add the environmental condition column
+    const conditionCell = document.createElement("td");
+    const conditionLabel = document.createElement("span");
+
+    conditionLabel.className = normal
+        ? "condition condition-normal"
+        : "condition condition-abnormal";
+
+    if (normal) {
+        conditionLabel.textContent = "Normal";
+    } else if (!temperatureNormal && !humidityNormal) {
+        conditionLabel.textContent =
+            "Temp & Humidity Alert";
+    } else if (!temperatureNormal) {
+        conditionLabel.textContent =
+            "Temperature Alert";
+    } else {
+        conditionLabel.textContent =
+            "Humidity Alert";
+    }
+
+    conditionCell.appendChild(conditionLabel);
+    row.appendChild(conditionCell);
+
+    // Insert newest reading first
     readingsTable.prepend(row);
 
+    // Keep only the latest 20 readings
     while (readingsTable.rows.length > MAX_READINGS) {
         readingsTable.deleteRow(
             readingsTable.rows.length - 1
@@ -264,7 +326,7 @@ async function updateDashboard() {
             throw new Error("Invalid sensor values received");
         }
 
-        // Current browser date and time
+        // Browser date and time
         const now = new Date();
 
         const fullDateTime = formatFullDateTime(now);
@@ -307,7 +369,7 @@ async function updateDashboard() {
 
         // Update recent measurements table
         addReadingToTable(
-            fullDateTime,
+            now,
             temperature,
             humidity
         );
@@ -345,7 +407,7 @@ async function updateDashboard() {
 // Initialise graphs
 initialiseCharts();
 
-// Fetch first reading immediately
+// Fetch the first reading immediately
 updateDashboard();
 
 // Refresh every 60 seconds
