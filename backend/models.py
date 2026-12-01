@@ -4,7 +4,7 @@ ClassSense - Smart Classroom Monitoring System
 File: backend/models.py
 
 Database models for rooms, environmental thresholds,
-sensor measurements and environmental alerts.
+sensor measurements and persistent inspection alerts.
 """
 
 from datetime import datetime, timezone
@@ -12,11 +12,12 @@ from backend.database import db
 
 
 def utc_now():
-    # Store timestamps consistently in UTC.
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+# ======================================
 # 1. Environmental threshold profiles
+# ======================================
 
 class ThresholdProfile(db.Model):
 
@@ -41,7 +42,9 @@ class ThresholdProfile(db.Model):
         }
 
 
+# ======================================
 # 2. Monitored rooms
+# ======================================
 
 class Room(db.Model):
 
@@ -59,7 +62,9 @@ class Room(db.Model):
     profile = db.relationship("ThresholdProfile")
 
 
+# ======================================
 # 3. Environmental measurements
+# ======================================
 
 class Reading(db.Model):
 
@@ -84,10 +89,22 @@ class Reading(db.Model):
     )
 
     source = db.Column(db.String(20), nullable=False)
+
     condition = db.Column(db.String(150), nullable=False)
+
     abnormal = db.Column(db.Boolean, nullable=False)
 
+    # Preserve the thresholds used when this
+    # measurement was originally evaluated.
+
+    threshold_snapshot = db.Column(db.JSON, nullable=True)
+
+    # Store the environmental assessment.
+
+    assessment = db.Column(db.JSON, nullable=True)
+
     def to_dict(self):
+
         return {
             "id": self.id,
             "room_id": self.room_id,
@@ -97,11 +114,15 @@ class Reading(db.Model):
             "source": self.source,
             "condition": self.condition,
             "abnormal": self.abnormal,
+            "thresholds": self.threshold_snapshot,
+            "assessment": self.assessment,
             "status": "active"
         }
 
 
-# 4. Environmental alerts
+# ======================================
+# 4. Persistent environmental alerts
+# ======================================
 
 class Alert(db.Model):
 
@@ -123,3 +144,40 @@ class Alert(db.Model):
         default=utc_now,
         nullable=False
     )
+
+    # All breach types associated with this incident.
+
+    breaches = db.Column(db.JSON, nullable=True)
+
+    # Breaches that still require investigation.
+
+    active_breaches = db.Column(db.JSON, nullable=True)
+
+    # Null while an incident remains unresolved.
+
+    resolved_at = db.Column(db.DateTime, nullable=True)
+
+    reading = db.relationship("Reading")
+
+    def to_dict(self):
+
+        return {
+            "id": self.id,
+            "reading_id": self.reading_id,
+            "room_id": self.reading.room_id,
+            "source": self.reading.source,
+            "message": self.message,
+            "breaches": self.breaches or [],
+            "active_breaches": self.active_breaches or [],
+            "opened_at": self.timestamp.isoformat() + "Z",
+            "resolved_at": (
+                self.resolved_at.isoformat() + "Z"
+                if self.resolved_at is not None
+                else None
+            ),
+            "status": (
+                "Legacy" if self.breaches is None
+                else "Resolved" if self.resolved_at is not None
+                else "Active"
+            )
+        }
