@@ -94,26 +94,52 @@
 
         </section>
 
-        <!-- Recent Measurements Section -->
+        <!-- Recent Measurements -->
         <section class="history">
 
-            <h2>Recent Measurements</h2>
+            <div class="history-header">
 
-            <table>
+                <div>
+                    <h2>Recent Measurements</h2>
+                    <p>
+                        Latest 20 classroom environmental readings
+                    </p>
+                </div>
 
-                <thead>
-                    <tr>
-                        <th>Date &amp; Time</th>
-                        <th>Temperature</th>
-                        <th>Humidity</th>
-                    </tr>
-                </thead>
+                <span class="history-label">
+                    Simulation Data
+                </span>
 
-                <tbody id="readings-table">
-                    <!-- JavaScript adds new readings here -->
-                </tbody>
+            </div>
 
-            </table>
+            <!-- Measurement History Table -->
+            <div class="table-container">
+
+                <table class="measurements-table">
+
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Time</th>
+                            <th scope="col">Temperature (°C)</th>
+                            <th scope="col">Humidity (%)</th>
+                            <th scope="col">Condition</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="readings-table">
+                        <!-- JavaScript inserts new readings -->
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p class="table-note">
+                Newest readings appear first.
+                Environmental conditions are evaluated
+                using configurable demonstration thresholds.
+            </p>
 
         </section>
 
@@ -124,11 +150,11 @@
 
     </main>
 
-    <!-- Load Chart.js from local static folder -->
+    <!-- Chart.js Library - Loaded Locally -->
     <script src="{{ url_for('static',
                    filename='chart.umd.min.js') }}"></script>
 
-    <!-- Load ClassSense Dashboard JavaScript -->
+    <!-- Dashboard JavaScript -->
     <script src="{{ url_for('static',
                    filename='dashboard.js') }}"></script>
 
