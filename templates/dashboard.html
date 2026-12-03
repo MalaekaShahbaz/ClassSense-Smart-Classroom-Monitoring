@@ -1,370 +1,196 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ClassSense Dashboard</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
-
-    <script defer
-            src="{{ url_for('static', filename='chart.umd.min.js') }}">
-    </script>
-
-    <script defer
-            src="{{ url_for('static', filename='dashboard.js') }}">
-    </script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script defer src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
+    <script defer src="{{ url_for('static', filename='dashboard.js') }}"></script>
 </head>
-
 <body>
-
-    <!-- Application header -->
-
+    <a class="skip-link" href="#main-content">Skip to dashboard</a>
     <header class="site-header">
-
         <div class="header-content">
-
             <div>
                 <h1>ClassSense</h1>
-
                 <p>Smart Classroom Monitoring System</p>
             </div>
-
-            <span class="header-label">
-                Environmental Monitoring
-            </span>
-
+            <span class="header-label">Environmental Monitoring</span>
         </div>
-
     </header>
 
+    <!-- Navigation changes the visible dashboard section, not the Flask route. -->
+    <nav class="dashboard-nav" aria-label="Dashboard navigation">
+        <div class="nav-content">
+            <button type="button" class="nav-button active" data-target="overview" aria-controls="overview-panel room-details-panel" aria-current="page">Overview</button>
+            <button type="button" class="nav-button" data-target="trends" aria-controls="trends-panel">Live Trends</button>
+            <button type="button" class="nav-button" data-target="alerts" aria-controls="alerts-panel">Alerts</button>
+            <button type="button" class="nav-button" data-target="statistics" aria-controls="statistics-panel">Statistics</button>
+            <button type="button" class="nav-button" data-target="history" aria-controls="history-panel">History</button>
+        </div>
+    </nav>
 
-    <main class="dashboard">
-
-
-        <!-- Environmental overview -->
-
-        <section class="overview">
-
-            <div class="section-heading">
-
-                <div>
-                    <h2>Environmental Overview</h2>
-
-                    <p>
-                        Monitor environmental conditions across
-                        university teaching spaces.
-                    </p>
-                </div>
-
-                <div class="refresh-controls">
-
-                    <label for="source-filter">
-                        Data source
-                    </label>
-
-                    <select id="source-filter">
-
-                        <option value="">
-                            Latest available
-                        </option>
-
-                        <option value="simulation">
-                            Simulation
-                        </option>
-
-                        <option value="hardware">
-                            Physical sensor
-                        </option>
-
+    <main id="main-content" class="dashboard">
+        <!-- Shared controls remain available in every view. -->
+        <section class="panel dashboard-toolbar" aria-label="Monitoring controls">
+            <div class="toolbar-controls">
+                <div class="control-field">
+                    <label for="room-filter">Selected room</label>
+                    <select id="room-filter" disabled>
+                        <option value="">Loading rooms...</option>
                     </select>
-
-                    <button id="refresh-button"
-                            class="refresh-button"
-                            type="button">
-
-                        Refresh
-
-                    </button>
-
                 </div>
-
+                <div class="control-field">
+                    <label for="source-filter">Data source</label>
+                    <select id="source-filter">
+                        <option value="">Latest available</option>
+                        <option value="simulation">Simulation</option>
+                        <option value="hardware">Physical sensor</option>
+                    </select>
+                </div>
+                <button id="refresh-button" class="refresh-button" type="button">Refresh</button>
+                <p class="update-info toolbar-update">Automatically refreshes every 60 seconds.</p>
             </div>
-
-            <p class="update-info">
-                Automatically refreshes every 60 seconds.
-            </p>
-
-            <div id="connection-message"
-                 role="status"
-                 aria-live="polite"
-                 class="connection-message">
-
-                Connecting to ClassSense...
-
-            </div>
-
-            <div id="room-cards"
-                 class="room-grid">
-
-                <!-- Room cards generated by JavaScript -->
-
-            </div>
-
+            <div id="connection-message" role="status" aria-live="polite" class="connection-message">Connecting to ClassSense...</div>
         </section>
 
-
-        <!-- Selected room -->
+        <!-- Overview: room cards and detailed environmental assessment. -->
+        <section id="overview-panel" data-view="overview" class="overview">
+            <div class="section-heading">
+                <div>
+                    <h2>Environmental Overview</h2>
+                    <p>Monitor environmental conditions across university teaching spaces.</p>
+                </div>
+            </div>
+            <div id="room-cards" class="room-grid"></div>
+        </section>
 
         <div id="room-detail" hidden>
-
-            <section class="room-details">
-
+            <section id="room-details-panel" data-view="overview" class="room-details">
                 <div class="section-heading">
-
                     <div>
-                        <h2 id="selected-room-name">
-                            Room Details
-                        </h2>
-
-                        <p id="profile-name">
-                            Environmental monitoring profile
-                        </p>
+                        <h2 id="selected-room-name">Room Details</h2>
+                        <p id="profile-name">Environmental monitoring profile</p>
                     </div>
-
-                    <span id="selected-source"
-                          class="source-label">
-
-                        Awaiting Data
-
-                    </span>
-
+                    <span id="selected-source" class="source-label">Awaiting Data</span>
                 </div>
-
-
-                <!-- Current measurements -->
-
                 <div class="measurement-grid">
-
                     <article class="panel metric-card">
-
                         <h3>Temperature</h3>
-
-                        <p id="temperature-value"
-                           class="metric-value">
-                            --
-                        </p>
-
-                        <p id="temperature-range"
-                           class="metric-range">
-                            Configured range: --
-                        </p>
-
+                        <p id="temperature-value" class="metric-value">--</p>
+                        <p id="temperature-range" class="metric-range">Configured range: --</p>
                     </article>
-
-
                     <article class="panel metric-card">
-
                         <h3>Relative Humidity</h3>
-
-                        <p id="humidity-value"
-                           class="metric-value">
-                            --
-                        </p>
-
-                        <p id="humidity-range"
-                           class="metric-range">
-                            Configured range: --
-                        </p>
-
+                        <p id="humidity-value" class="metric-value">--</p>
+                        <p id="humidity-range" class="metric-range">Configured range: --</p>
                     </article>
-
-
-                    <article class="panel metric-card">
-
+                    <article class="panel metric-card data-status-card">
                         <h3>Data Status</h3>
-
-                        <p id="sensor-status"
-                           class="metric-value status-value">
-
-                            Awaiting Data
-
-                        </p>
-
-                        <p id="last-reading-time"
-                           class="metric-range">
-
-                            No measurements recorded
-
-                        </p>
-
+                        <p id="sensor-status" class="metric-value status-value">Awaiting Data</p>
+                        <p id="last-reading-time" class="metric-range">No measurements recorded</p>
                     </article>
-
                 </div>
-
-
-                <!-- Intelligent environmental assessment -->
-
-                <article id="assessment-panel"
-                         class="assessment-panel">
-
-                    <p class="eyebrow">
-                        Environmental Assessment
-                    </p>
-
-                    <h3 id="environmental-condition">
-                        Awaiting Data
-                    </h3>
-
-                    <p id="assessment-message">
-                        Waiting for environmental measurements.
-                    </p>
-
+                <article id="assessment-panel" class="assessment-panel">
+                    <p class="eyebrow">Environmental Assessment</p>
+                    <h3 id="environmental-condition">Awaiting Data</h3>
+                    <p id="assessment-message">Waiting for environmental measurements.</p>
                     <div class="action-area">
-
                         <strong>Recommended action</strong>
-
-                        <p id="recommended-action">
-                            Check sensor setup.
-                        </p>
-
+                        <p id="recommended-action">Check sensor setup.</p>
                     </div>
-
                 </article>
-
             </section>
 
-
-            <!-- Historical graphs -->
-
-            <section class="trends-section">
-
+            <!-- Live Trends: preserve Task 6 chart containers and IDs. -->
+            <section id="trends-panel" data-view="trends" class="trends-section" hidden>
                 <div class="section-heading">
-
                     <div>
                         <h2>Live Environmental Trends</h2>
-
-                        <p>
-                            Latest 20 stored measurements for
-                            the selected room and data source.
-                        </p>
+                        <p>Latest 20 stored measurements for the selected room and data source.</p>
                     </div>
-
+                    <span class="view-context source-label"></span>
                 </div>
-
                 <div class="chart-grid">
-
                     <article class="panel chart-panel">
-
                         <h3>Temperature Trends (°C)</h3>
-
                         <div class="chart-container">
-
-                            <canvas id="temperature-chart"
-                                    role="img"
-                                    aria-label="Temperature history graph">
-                            </canvas>
-
+                            <canvas id="temperature-chart" role="img" aria-label="Temperature history graph"></canvas>
                         </div>
-
                     </article>
-
                     <article class="panel chart-panel">
-
                         <h3>Humidity Trends (%)</h3>
-
                         <div class="chart-container">
-
-                            <canvas id="humidity-chart"
-                                    role="img"
-                                    aria-label="Humidity history graph">
-                            </canvas>
-
+                            <canvas id="humidity-chart" role="img" aria-label="Humidity history graph"></canvas>
                         </div>
-
                     </article>
-
                 </div>
-
             </section>
 
-
-            <!-- Stored measurements -->
-
-            <section class="panel history-section">
-
+            <!-- Task 8 will replace these clearly labelled placeholders. -->
+            <section id="alerts-panel" data-view="alerts" class="panel future-section" hidden>
                 <div class="section-heading">
-
                     <div>
-                        <h2>Recent Measurements</h2>
-
-                        <p id="history-count">
-                            Loading measurement history...
-                        </p>
+                        <h2>Inspection Alerts</h2>
+                        <p>Active and resolved environmental inspection incidents.</p>
                     </div>
-
+                    <span class="view-context source-label"></span>
                 </div>
-
-                <div class="table-wrapper">
-
-                    <table>
-
-                        <thead>
-
-                            <tr>
-                                <th>Date</th>
-                                <th>Time</th>
-                                <th>Temperature (°C)</th>
-                                <th>Humidity (%)</th>
-                                <th>Condition</th>
-                                <th>Source</th>
-                            </tr>
-
-                        </thead>
-
-                        <tbody id="history-body">
-                        </tbody>
-
-                    </table>
-
+                <div class="pending-panel">
+                    <strong>Alert history interface — pending Task 8</strong>
+                    <p>The backend already records inspection incidents. The alert history interface will be connected in the next task. For the current room assessment, use Overview.</p>
                 </div>
-
-                <p class="table-note">
-
-                    Newest readings appear first.
-                    Measurements are retrieved from SQLite.
-
-                </p>
-
             </section>
 
+            <section id="statistics-panel" data-view="statistics" class="panel future-section" hidden>
+                <div class="section-heading">
+                    <div>
+                        <h2>Environmental Statistics</h2>
+                        <p>Analyse environmental measurements for the selected room.</p>
+                    </div>
+                    <span class="view-context source-label"></span>
+                </div>
+                <div class="pending-panel">
+                    <strong>Statistics interface — pending Task 8</strong>
+                    <p>The statistics API is available. Average, minimum, maximum and normal/abnormal reading summaries will be connected in the next task.</p>
+                </div>
+            </section>
+
+            <!-- History: keep the existing database-backed table. -->
+            <section id="history-panel" data-view="history" class="panel history-section" hidden>
+                <div class="section-heading">
+                    <div>
+                        <h2>Measurement History</h2>
+                        <p id="history-count">Loading measurement history...</p>
+                    </div>
+                    <span class="view-context source-label"></span>
+                </div>
+                <div class="table-wrapper" tabindex="0" role="region" aria-label="Stored environmental measurements; scroll horizontally on small screens">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Time</th>
+                                <th scope="col">Temperature (°C)</th>
+                                <th scope="col">Humidity (%)</th>
+                                <th scope="col">Condition</th>
+                                <th scope="col">Source</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-body"></tbody>
+                    </table>
+                </div>
+                <p class="table-note">Newest readings appear first. Measurements are retrieved from SQLite.</p>
+                <p class="table-note mobile-table-note">On a small screen, scroll the table sideways to see every column.</p>
+            </section>
         </div>
 
-
-        <p id="last-refresh" class="update-info">
-            Dashboard not yet updated.
-        </p>
-
+        <p id="last-refresh" class="update-info">Dashboard not yet updated.</p>
     </main>
-
-
     <footer class="site-footer">
-
-        <p>
-            ClassSense | Smart Systems
-        </p>
-
-        <p>
-            Environmental thresholds are monitoring indicators,
-            not certified safety limits.
-        </p>
-
+        <p>ClassSense | Smart Systems</p>
+        <p>Environmental thresholds are monitoring indicators, not certified safety limits.</p>
     </footer>
-
 </body>
 </html>

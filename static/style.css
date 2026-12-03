@@ -1,3 +1,4 @@
+
 /* =========================================
    ClassSense - Smart Classroom Monitoring
    Main dashboard stylesheet
@@ -983,4 +984,123 @@ tbody tr:last-child {
     color: #64748b;
     font-size: 11px;
     line-height: 1.5;
+}
+
+/* =========================================
+   15. Task 7 - Navigation and shared controls
+   ========================================= */
+.skip-link {
+    position: absolute;
+    top: -100px;
+    left: 12px;
+    z-index: 20;
+    padding: 10px 14px;
+    background: white;
+    color: var(--navy);
+}
+.skip-link:focus { top: 10px; }
+.site-header { padding: 20px 4%; }
+.site-header h1 { font-size: clamp(29px, 3.5vw, 38px); }
+.dashboard-nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--navy-light);
+    box-shadow: 0 3px 8px rgba(23, 37, 84, 0.12);
+}
+.nav-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 92%;
+    max-width: 1450px;
+    margin: auto;
+    padding: 9px 0;
+    overflow-x: auto;
+}
+.nav-button {
+    flex: 0 0 auto;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 8px 16px;
+    color: #e2e8f0;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.nav-button:hover { background: rgba(255,255,255,0.12); }
+.nav-button.active { background: white; color: var(--navy); }
+.nav-button:focus-visible { outline-offset: -3px; }
+.dashboard { margin: 24px auto 32px; }
+.dashboard-toolbar { padding: 15px 20px; margin-bottom: 24px; }
+.toolbar-controls {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+}
+.control-field { display: flex; flex-direction: column; gap: 4px; }
+.control-field label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.control-field select {
+    min-height: 42px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+    color: var(--text);
+}
+.toolbar-update { margin: 0 0 9px auto; }
+.dashboard-toolbar .connection-message {
+    margin: 13px 0 0;
+    padding: 7px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+}
+.dashboard-toolbar .connection-message.error { padding: 8px 10px; border-radius: 6px; }
+.dashboard-toolbar .connection-message:not(.error) { color: #475569; }
+.room-card { padding: 20px; gap: 7px; }
+.metric-card { padding: 19px; min-width: 0; }
+.metric-value { font-size: clamp(25px, 3vw, 36px); }
+.status-value { font-size: clamp(18px, 2vw, 23px); overflow-wrap: anywhere; }
+.metric-range { overflow-wrap: anywhere; }
+.view-context { white-space: normal; }
+.pending-panel {
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    color: var(--text);
+}
+.pending-panel p { color: #475569; margin: 8px 0 0; }
+.history-section table { white-space: normal; font-size: 13px; }
+.history-section th, .history-section td { padding: 11px 10px; }
+.history-section td:nth-child(1), .history-section td:nth-child(2) { white-space: nowrap; }
+.history-section .status-badge { white-space: normal; line-height: 1.4; }
+.mobile-table-note { display: none; }
+.table-wrapper:focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
+@media (min-width: 951px) and (max-width: 1150px) {
+    .chart-grid { grid-template-columns: 1fr; }
+}
+@media (min-width: 601px) and (max-width: 950px) {
+    .data-status-card { grid-column: 1 / -1; }
+    .history-section th, .history-section td { padding: 9px 7px; }
+    .history-section .status-badge { padding: 4px 8px; font-size: 11px; }
+}
+@media (max-width: 800px) {
+    .toolbar-update { margin: 0; flex-basis: 100%; }
+}
+@media (max-width: 600px) {
+    .nav-content { width: 94%; gap: 4px; }
+    .nav-button { padding: 8px 12px; font-size: 13px; }
+    .dashboard-toolbar { padding: 14px; }
+    .toolbar-controls { gap: 10px; }
+    .control-field { flex: 1 1 100%; }
+    .control-field select { width: 100%; min-width: 0; }
+    .toolbar-update { font-size: 12px; }
+    .history-section table { min-width: 600px; }
+    .mobile-table-note { display: block; }
+    .metric-card { padding: 17px; }
 }

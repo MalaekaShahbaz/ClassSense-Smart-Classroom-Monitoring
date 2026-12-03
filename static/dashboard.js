@@ -1,3 +1,20 @@
+/*
+    ClassSense - Smart Classroom Monitoring System
+
+    Connects the dashboard to the Flask REST API.
+
+    Features:
+    - Interactive room selection
+    - Room-specific environmental thresholds
+    - Backend-generated environmental assessments
+    - Persistent measurement history
+    - Automatic 60-second refresh
+    - Simulation and hardware source filtering
+*/
+
+"use strict";
+
+
 // ======================================
 // 1. Dashboard configuration
 // ======================================
@@ -12,6 +29,10 @@ let temperatureChart = null;
 let humidityChart = null;
 
 let requestVersion = 0;
+
+// Task 7: keep navigation independent of measurement collection.
+let activeView = "overview";
+let chartSnapshot = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -266,11 +287,7 @@ function renderRoomCards(rooms) {
 
             if (selectedRoom !== room.id) {
 
-                selectedRoom = room.id;
-
-                $("room-detail").hidden = true;
-
-                refreshDashboard();
+                selectRoom(room.id);
 
             }
 
@@ -280,6 +297,86 @@ function renderRoomCards(rooms) {
 
     }
 
+}
+
+
+// ======================================
+// 4.1 Shared room controls and navigation
+// ======================================
+
+function syncRoomSelector(rooms) {
+    const select = $("room-filter");
+    const ordered = [...rooms].sort((a, b) =>
+        (a.id === "lab-a" ? -1 : b.id === "lab-a" ? 1 : a.name.localeCompare(b.name))
+    );
+    const unchanged = select.options.length === ordered.length &&
+        ordered.every((room, i) => select.options[i].value === room.id &&
+            select.options[i].textContent === room.name);
+    if (!unchanged) {
+        select.replaceChildren(...ordered.map(room => {
+            const option = createElement("option", "", room.name);
+            option.value = room.id;
+            return option;
+        }));
+    }
+    select.value = selectedRoom;
+    select.disabled = false;
+}
+
+function destroyTrendCharts() {
+    if (temperatureChart) temperatureChart.destroy();
+    if (humidityChart) humidityChart.destroy();
+    temperatureChart = null;
+    humidityChart = null;
+}
+
+function clearSelectedRoomData() {
+    chartSnapshot = null;
+    destroyTrendCharts();
+    $("room-detail").hidden = true;
+    $("room-cards").replaceChildren();
+    $("connection-message").className = "connection-message";
+    $("connection-message").textContent = "Loading selected room and source...";
+}
+
+function selectRoom(roomId) {
+    if (!roomId || selectedRoom === roomId) return;
+    selectedRoom = roomId;
+    $("room-filter").value = selectedRoom;
+    clearSelectedRoomData();
+    refreshDashboard();
+}
+
+function applyDashboardView() {
+    document.querySelectorAll("[data-view]").forEach(panel => {
+        panel.hidden = panel.dataset.view !== activeView;
+    });
+    document.querySelectorAll(".nav-button").forEach(button => {
+        const active = button.dataset.target === activeView;
+        button.classList.toggle("active", active);
+        if (active) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+    });
+}
+
+function setDashboardView(view) {
+    if (!["overview", "trends", "alerts", "statistics", "history"].includes(view)) return;
+    if (activeView === view) return;
+    activeView = view;
+    if (view !== "trends") destroyTrendCharts();
+    applyDashboardView();
+    // Chart.js needs a visible canvas when it calculates its dimensions.
+    if (view === "trends" && chartSnapshot && !$("room-detail").hidden) {
+        renderCharts(chartSnapshot.readings, chartSnapshot.thresholds);
+    }
+    window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function renderViewContext(room, latest) {
+    const source = sourceLabel(latest.source);
+    document.querySelectorAll(".view-context").forEach(element => {
+        element.textContent = `${room.name} · ${source}`;
+    });
 }
 
 
@@ -1472,15 +1569,23 @@ async function refreshDashboard() {
 
         room.latest = latest;
 
+        syncRoomSelector(rooms);
         renderRoomCards(rooms);
-
         renderRoomDetails(room, latest);
+        renderViewContext(room, latest);
+
+        chartSnapshot = {
+            readings: history.readings || [],
+            thresholds: room.thresholds
+        };
 
         $("room-detail").hidden = false;
+        applyDashboardView();
+        renderHistory(chartSnapshot.readings);
 
-        renderCharts(history.readings || [], room.thresholds);
-
-        renderHistory(history.readings || []);
+        if (activeView === "trends") {
+            renderCharts(chartSnapshot.readings, chartSnapshot.thresholds);
+        }
 
         $("connection-message").className =
             "connection-message";
@@ -1527,13 +1632,21 @@ document.addEventListener("DOMContentLoaded", () => {
         "change",
         () => {
 
-            $("room-detail").hidden = true;
-
+            clearSelectedRoomData();
             refreshDashboard();
 
         }
     );
 
+    $("room-filter").addEventListener("change", event => {
+        selectRoom(event.target.value);
+    });
+
+    document.querySelectorAll(".nav-button").forEach(button => {
+        button.addEventListener("click", () => setDashboardView(button.dataset.target));
+    });
+
+    applyDashboardView();
     refreshDashboard();
 
     setInterval(
