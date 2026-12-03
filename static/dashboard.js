@@ -1,3 +1,23 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /*
     ClassSense - Smart Classroom Monitoring System
 
@@ -33,6 +53,9 @@ let requestVersion = 0;
 // Task 7: keep navigation independent of measurement collection.
 let activeView = "overview";
 let chartSnapshot = null;
+let alertSnapshot = null;
+let statisticsSnapshot = null;
+let distributionChart = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -332,6 +355,7 @@ function destroyTrendCharts() {
 
 function clearSelectedRoomData() {
     chartSnapshot = null;
+    resetAnalytics();
     destroyTrendCharts();
     $("room-detail").hidden = true;
     $("room-cards").replaceChildren();
@@ -364,10 +388,14 @@ function setDashboardView(view) {
     if (activeView === view) return;
     activeView = view;
     if (view !== "trends") destroyTrendCharts();
+    if (view !== "statistics") destroyDistributionChart();
     applyDashboardView();
     // Chart.js needs a visible canvas when it calculates its dimensions.
     if (view === "trends" && chartSnapshot && !$("room-detail").hidden) {
         renderCharts(chartSnapshot.readings, chartSnapshot.thresholds);
+    }
+    if (view === "statistics" && statisticsSnapshot && !$("room-detail").hidden) {
+        renderDistribution();
     }
     window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -1487,6 +1515,191 @@ function renderHistory(readings) {
 
 
 // ======================================
+// Task 8. Inspection alerts and statistics
+// ======================================
+
+function destroyDistributionChart() {
+    if (distributionChart) distributionChart.destroy();
+    distributionChart = null;
+}
+
+function panelMessage(panel, message, error = false) {
+    const element = $(panel + "-message");
+    element.textContent = message;
+    element.className = "analytics-message" + (error ? " error" : "");
+    element.hidden = !message;
+}
+
+function resetAnalytics() {
+    alertSnapshot = null;
+    statisticsSnapshot = null;
+    destroyDistributionChart();
+    $("alerts-content").hidden = true;
+    $("statistics-content").hidden = true;
+    panelMessage("alerts", "Loading inspection alerts...");
+    panelMessage("statistics", "Loading environmental statistics...");
+}
+
+function analyticsError(panel, error) {
+    console.error(panel, error);
+    if (panel === "alerts") alertSnapshot = null;
+    else {
+        statisticsSnapshot = null;
+        destroyDistributionChart();
+    }
+    $(panel + "-content").hidden = true;
+    panelMessage(panel, "Unable to load this section. Select Refresh to try again.", true);
+}
+
+function incidentTimestamp(value) {
+    return value && Number.isFinite(new Date(value).getTime())
+        ? formatTimestamp(value) : "Not recorded";
+}
+
+function incidentDuration(opened, ended) {
+    const start = opened ? new Date(opened).getTime() : NaN;
+    const end = ended ? new Date(ended).getTime() : NaN;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return "Unavailable";
+    const seconds = Math.floor((end - start) / 1000);
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor(seconds % 86400 / 3600);
+    const minutes = Math.floor(seconds % 3600 / 60);
+    return [days ? `${days}d` : "", hours ? `${hours}h` : "", `${minutes}m`, `${seconds % 60}s`].filter(Boolean).join(" ");
+}
+
+function breachLabels(breaches) {
+    const labels = {
+        temperature_high: "High temperature", temperature_low: "Low temperature",
+        humidity_high: "High humidity", humidity_low: "Low humidity"
+    };
+    return Array.isArray(breaches) && breaches.length
+        ? breaches.map(breach => labels[breach] || String(breach).replaceAll("_", " ")).join(" · ")
+        : "None recorded";
+}
+
+function incidentMeta(label, value) {
+    const item = document.createElement("div");
+    item.append(createElement("dt", "", label), createElement("dd", "", value));
+    return item;
+}
+
+function renderIncidentList() {
+    if (!alertSnapshot) return;
+    const { data, fetchedAt } = alertSnapshot;
+    const filter = $("alert-filter").value;
+    const list = $("incident-list");
+    list.replaceChildren();
+    const incidents = data.alerts.filter(alert => filter === "all" || String(alert.status).toLowerCase() === filter);
+    incidents.sort((a, b) => (Date.parse(b.opened_at) || 0) - (Date.parse(a.opened_at) || 0));
+    $("alert-list-count").textContent = `Showing ${incidents.length} of ${data.alerts.length} returned incidents`;
+    if (!incidents.length) {
+        list.appendChild(createElement("p", "analytics-message", filter === "all" ? "No inspection incidents recorded for this room and source." : `No ${filter} incidents in the returned history.`));
+        return;
+    }
+    for (const alert of incidents) {
+        const status = String(alert.status || "Unknown");
+        const active = status.toLowerCase() === "active";
+        const resolved = status.toLowerCase() === "resolved";
+        const card = createElement("article", "incident-card" + (active ? " active-incident" : ""));
+        const heading = createElement("div", "incident-title");
+        heading.append(createElement("h3", "", `Incident #${alert.id}`),
+            createElement("span", `status-badge ${active ? "critical" : resolved ? "normal" : "unknown"}`, status));
+        const meta = createElement("dl", "incident-meta");
+        meta.append(incidentMeta("Opened (UK)", incidentTimestamp(alert.opened_at)),
+            incidentMeta("Resolved (UK)", active ? "Not yet resolved" : incidentTimestamp(alert.resolved_at)),
+            incidentMeta(active ? "Elapsed since opening (at refresh)" : "Incident duration", incidentDuration(alert.opened_at, active ? fetchedAt : alert.resolved_at)));
+        card.append(heading, createElement("p", "incident-description", alert.message || "Environmental inspection incident"), meta,
+            createElement("p", "incident-breaches", `Recorded breaches: ${breachLabels(alert.breaches)}`),
+            createElement("p", "incident-breaches", `Remaining breaches: ${breachLabels(alert.active_breaches)}`),
+            createElement("p", "incident-breaches", `Data source: ${sourceLabel(alert.source)}`));
+        list.appendChild(card);
+    }
+}
+
+function renderInspectionAlerts(data, latest) {
+    if (!data || !Array.isArray(data.alerts) || !Number.isInteger(data.active_count) || !Number.isInteger(data.resolved_count) || data.active_count < 0 || data.resolved_count < 0) {
+        throw new Error("Unexpected alert API response");
+    }
+    alertSnapshot = { data, fetchedAt: Date.now() };
+    $("active-count").textContent = data.active_count;
+    $("resolved-count").textContent = data.resolved_count;
+    const stale = !latest.timestamp || latest.condition === "Data Outdated";
+    const freshness = $("alert-freshness");
+    freshness.hidden = !stale;
+    freshness.textContent = stale ? "No recent valid measurements. Active incidents remain open until recovery is recorded; the current room condition is not confirmed." : "";
+    $("alerts-content").hidden = false;
+    panelMessage("alerts", "");
+    renderIncidentList();
+}
+
+function statsNumber(value, unit) {
+    return Number.isFinite(value) ? `${Number(value.toFixed(2))}${unit}` : "--";
+}
+
+function renderDistribution() {
+    destroyDistributionChart();
+    if (!statisticsSnapshot || activeView !== "statistics" || $("room-detail").hidden || $("statistics-content").hidden) return;
+    const data = statisticsSnapshot;
+    if (!data.total_readings) return;
+    if (typeof Chart === "undefined") {
+        $("distribution-chart-wrap").hidden = true;
+        panelMessage("statistics", "Chart library unavailable. The numerical statistics are still shown.", true);
+        return;
+    }
+    $("distribution-chart-wrap").hidden = false;
+    $("distribution-chart").setAttribute("aria-label", `Measurement breakdown: ${data.normal_readings} within range, ${data.abnormal_readings} abnormal.`);
+    distributionChart = new Chart($("distribution-chart"), {
+        type: "doughnut",
+        data: { labels: ["Within range", "Abnormal"], datasets: [{ data: [data.normal_readings, data.abnormal_readings], backgroundColor: ["#16a34a", "#dc2626"], borderColor: "#ffffff", borderWidth: 2, hoverOffset: 5 }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: false, cutout: "72%", layout: { padding: 10 }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => `${context.label}: ${context.raw} readings (${(100 * context.raw / data.total_readings).toFixed(1)}%)` } } } }
+    });
+}
+
+function renderEnvironmentalStatistics(data, thresholds) {
+    if (!data || ![data.total_readings, data.normal_readings, data.abnormal_readings].every(value => Number.isInteger(value) && value >= 0) || data.normal_readings + data.abnormal_readings !== data.total_readings) {
+        throw new Error("Unexpected statistics API response");
+    }
+    statisticsSnapshot = data;
+    const total = data.total_readings;
+    for (const [metric, prefix, unit] of [["temperature", "temp", "°C"], ["humidity", "humidity", "%"]]) {
+        const values = total ? data[metric] || {} : {};
+        $("stats-" + prefix + "-average").textContent = statsNumber(values.average, unit);
+        $("stats-" + prefix + "-min").textContent = statsNumber(values.minimum, unit);
+        $("stats-" + prefix + "-max").textContent = statsNumber(values.maximum, unit);
+        $("stats-" + prefix + "-range").textContent = `Configured range: ${thresholds[metric + "_min"]}–${thresholds[metric + "_max"]}${unit}`;
+    }
+    $("stats-total").textContent = total;
+    $("donut-total").textContent = total;
+    $("stats-normal-count").textContent = `${data.normal_readings} readings`;
+    $("stats-abnormal-count").textContent = `${data.abnormal_readings} readings`;
+    $("stats-normal-percent").textContent = total ? `${(100 * data.normal_readings / total).toFixed(1)}%` : "--";
+    $("stats-abnormal-percent").textContent = total ? `${(100 * data.abnormal_readings / total).toFixed(1)}%` : "--";
+    $("distribution-chart-wrap").hidden = !total;
+    $("statistics-content").hidden = false;
+    panelMessage("statistics", total ? "" : "No measurements recorded for this room and source. Statistics are not available yet.");
+    if (activeView === "statistics") renderDistribution();
+}
+
+async function refreshAnalytics(query, room, latest, currentRequest) {
+    // A failure in either analytics endpoint must not disable the Overview or Trends.
+    const requests = await Promise.allSettled([
+        fetchData(`/api/alerts?${query}`),
+        fetchData(`/api/statistics?${query}&limit=${MAX_READINGS}`)
+    ]);
+    if (currentRequest !== requestVersion) return;
+    const [alerts, stats] = requests;
+    try {
+        if (alerts.status === "rejected") throw alerts.reason;
+        renderInspectionAlerts(alerts.value, latest);
+    } catch (error) { analyticsError("alerts", error); }
+    try {
+        if (stats.status === "rejected") throw stats.reason;
+        renderEnvironmentalStatistics(stats.value, room.thresholds);
+    } catch (error) { analyticsError("statistics", error); }
+}
+
+
+// ======================================
 // 8. Refresh the complete dashboard
 // ======================================
 
@@ -1596,6 +1809,8 @@ async function refreshDashboard() {
         $("last-refresh").textContent =
             `Dashboard last refreshed: ${formatTimestamp(Date.now())}`;
 
+        await refreshAnalytics(query, room, latest, currentRequest);
+
     } catch (error) {
 
         if (currentRequest !== requestVersion) {
@@ -1646,6 +1861,7 @@ document.addEventListener("DOMContentLoaded", () => {
         button.addEventListener("click", () => setDashboardView(button.dataset.target));
     });
 
+    $("alert-filter").addEventListener("change", renderIncidentList);
     applyDashboardView();
     refreshDashboard();
 

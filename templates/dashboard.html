@@ -1,3 +1,22 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -128,32 +147,56 @@
                 </div>
             </section>
 
-            <!-- Task 8 will replace these clearly labelled placeholders. -->
-            <section id="alerts-panel" data-view="alerts" class="panel future-section" hidden>
+            <!-- Task 8: database-backed inspection incidents. -->
+            <section id="alerts-panel" data-view="alerts" class="panel alerts-section" hidden>
                 <div class="section-heading">
-                    <div>
-                        <h2>Inspection Alerts</h2>
-                        <p>Active and resolved environmental inspection incidents.</p>
-                    </div>
+                    <div><h2>Inspection Alerts</h2><p>Active and resolved environmental inspection incidents for the selected room.</p></div>
                     <span class="view-context source-label"></span>
                 </div>
-                <div class="pending-panel">
-                    <strong>Alert history interface — pending Task 8</strong>
-                    <p>The backend already records inspection incidents. The alert history interface will be connected in the next task. For the current room assessment, use Overview.</p>
+                <p id="alerts-message" class="analytics-message" role="status" aria-live="polite">Loading inspection alerts...</p>
+                <div id="alerts-content" hidden>
+                    <div class="analytics-grid incident-summary">
+                        <article class="analytics-card"><h3>Active incidents</h3><p id="active-count" class="analytics-number critical-text">--</p><p class="metric-range">Inspection incidents not yet resolved</p></article>
+                        <article class="analytics-card"><h3>Resolved incidents</h3><p id="resolved-count" class="analytics-number normal-text">--</p><p class="metric-range">Recovery recorded by the monitoring engine</p></article>
+                    </div>
+                    <p id="alert-freshness" class="analytics-message" hidden></p>
+                    <div class="section-heading analytics-heading">
+                        <div><h3>Incident history</h3><p id="alert-list-count">--</p></div>
+                        <div class="control-field"><label for="alert-filter">Incident status</label><select id="alert-filter"><option value="all">All incidents</option><option value="active">Active only</option><option value="resolved">Resolved only</option></select></div>
+                    </div>
+                    <div id="incident-list" class="incident-list"></div>
+                    <p class="table-note">Incidents are opened and resolved automatically by the backend. Elapsed time is measured from incident opening, not the first abnormal reading. Missing data does not establish recovery.</p>
                 </div>
             </section>
 
-            <section id="statistics-panel" data-view="statistics" class="panel future-section" hidden>
+            <!-- Task 8: summary of the latest 20 measurements. -->
+            <section id="statistics-panel" data-view="statistics" class="panel statistics-section" hidden>
                 <div class="section-heading">
-                    <div>
-                        <h2>Environmental Statistics</h2>
-                        <p>Analyse environmental measurements for the selected room.</p>
-                    </div>
+                    <div><h2>Environmental Statistics</h2><p>Analysis of up to 20 recent stored measurements for the selected room and source.</p></div>
                     <span class="view-context source-label"></span>
                 </div>
-                <div class="pending-panel">
-                    <strong>Statistics interface — pending Task 8</strong>
-                    <p>The statistics API is available. Average, minimum, maximum and normal/abnormal reading summaries will be connected in the next task.</p>
+                <p id="statistics-message" class="analytics-message" role="status" aria-live="polite">Loading environmental statistics...</p>
+                <div id="statistics-content" hidden>
+                    <div class="analytics-grid stats-grid">
+                        <article class="analytics-card"><h3>Temperature</h3><p class="metric-range">Average</p><p id="stats-temp-average" class="analytics-number">--</p><dl class="metric-pairs"><div><dt>Minimum</dt><dd id="stats-temp-min">--</dd></div><div><dt>Maximum</dt><dd id="stats-temp-max">--</dd></div></dl><p id="stats-temp-range" class="metric-range">--</p></article>
+                        <article class="analytics-card"><h3>Relative humidity</h3><p class="metric-range">Average</p><p id="stats-humidity-average" class="analytics-number">--</p><dl class="metric-pairs"><div><dt>Minimum</dt><dd id="stats-humidity-min">--</dd></div><div><dt>Maximum</dt><dd id="stats-humidity-max">--</dd></div></dl><p id="stats-humidity-range" class="metric-range">--</p></article>
+                    </div>
+                    <article class="analytics-card distribution-card">
+                        <h3>Environmental condition breakdown</h3>
+                        <div class="distribution-grid">
+                            <div id="distribution-chart-wrap" class="distribution-chart-wrap">
+                                <canvas id="distribution-chart" role="img" aria-label="Normal and abnormal measurement breakdown"></canvas>
+                                <div class="donut-center" aria-hidden="true"><strong id="donut-total">0</strong><span>Readings</span></div>
+                            </div>
+                            <div class="distribution-details">
+                                <p class="metric-range">Total measurements analysed</p><p id="stats-total" class="analytics-number">--</p>
+                                <div class="distribution-row"><span class="distribution-dot normal-dot"></span><div><strong>Within range</strong><p id="stats-normal-count">--</p></div><strong id="stats-normal-percent">--</strong></div>
+                                <div class="distribution-row"><span class="distribution-dot abnormal-dot"></span><div><strong>Abnormal readings</strong><p id="stats-abnormal-count">--</p></div><strong id="stats-abnormal-percent">--</strong></div>
+                                <p class="metric-range">An abnormal reading exceeds at least one configured limit. A reading with both breaches is counted once.</p>
+                            </div>
+                        </div>
+                    </article>
+                    <p class="table-note">These statistics describe recorded measurements, not the proportion of time a room was within range. They do not prove room safety or sensor accuracy.</p>
                 </div>
             </section>
 
