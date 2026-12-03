@@ -1,414 +1,910 @@
 
 /*
- * ClassSense - Smart Classroom Monitoring System
- * File: static/dashboard.js
- *
- * Displays simulated temperature and humidity readings.
- * Updates dashboard cards, graphs and measurement history
- * every 60 seconds.
- *
- * Includes formatted timestamps and environmental
- * condition indicators.
- */
+    ClassSense - Smart Classroom Monitoring System
+
+    Connects the dashboard to the Flask REST API.
+
+    Features:
+    - Interactive room selection
+    - Room-specific environmental thresholds
+    - Backend-generated environmental assessments
+    - Persistent measurement history
+    - Automatic 60-second refresh
+    - Simulation and hardware source filtering
+*/
+
+"use strict";
+
 
 // ======================================
-// 1. Dashboard elements
+// 1. Dashboard configuration
 // ======================================
 
-const temperatureElement =
-    document.getElementById("temperature");
-
-const humidityElement =
-    document.getElementById("humidity");
-
-const statusElement =
-    document.getElementById("sensor-status");
-
-const lastUpdatedElement =
-    document.getElementById("last-updated");
-
-const readingsTable =
-    document.getElementById("readings-table");
-
+const REFRESH_INTERVAL = 60000;
 const MAX_READINGS = 20;
+const MAX_SAMPLE_GAP = 90000;
 
-// Monitoring interval: 60 seconds
-const UPDATE_INTERVAL = 60000;
-
-
-// ======================================
-// 2. Date and time formatting
-// ======================================
-
-function formatFullDateTime(date) {
-    return date.toLocaleString("en-GB", {
-        weekday: "long",
-        day: "2-digit",
-        month: "long",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false
-    });
-}
-
-function formatChartDateTime(date) {
-    return date.toLocaleString("en-GB", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false
-    });
-}
-
-function formatTableDate(date) {
-    return date.toLocaleDateString("en-GB", {
-        weekday: "short",
-        day: "2-digit",
-        month: "short",
-        year: "numeric"
-    });
-}
-
-function formatTableTime(date) {
-    return date.toLocaleTimeString("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false
-    });
-}
-
-
-// ======================================
-// 3. Create temperature and humidity graphs
-// ======================================
+let selectedRoom = "lab-a";
 
 let temperatureChart = null;
 let humidityChart = null;
 
-function createChart(canvasId, label, colour, unit) {
+let requestVersion = 0;
 
-    const canvas = document.getElementById(canvasId);
+const $ = (id) => document.getElementById(id);
 
-    if (!canvas || typeof Chart === "undefined") {
-        console.error(
-            "Chart unavailable:",
-            canvasId,
-            "Check that Chart.js is loaded."
-        );
-        return null;
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+});
+
+const timeFormatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+});
+
+
+// ======================================
+// 2. Formatting helpers
+// ======================================
+
+function formatDate(timestamp) {
+
+    if (!timestamp) return "--";
+
+    return dateFormatter.format(new Date(timestamp));
+
+}
+
+function formatTime(timestamp) {
+
+    if (!timestamp) return "--";
+
+    return timeFormatter.format(new Date(timestamp));
+
+}
+
+function formatTimestamp(timestamp) {
+
+    if (!timestamp) return "No measurements recorded";
+
+    return `${formatDate(timestamp)} at ${formatTime(timestamp)}`;
+
+}
+
+function formatValue(value, unit = "") {
+
+    if (value === null || value === undefined) {
+
+        return "--";
+
     }
 
-    return new Chart(canvas, {
+    return `${Number(value).toFixed(1)}${unit}`;
+
+}
+
+function sourceLabel(source) {
+
+    if (source === "simulation") {
+
+        return "Simulation";
+
+    }
+
+    if (source === "hardware") {
+
+        return "Physical Sensor";
+
+    }
+
+    return "Awaiting Data";
+
+}
+
+function statusClass(condition) {
+
+    switch (condition) {
+
+        case "Within Range":
+            return "normal";
+
+        case "Environmental Warning":
+            return "warning";
+
+        case "Inspection Required":
+            return "critical";
+
+        default:
+            return "unknown";
+
+    }
+
+}
+
+function createElement(tag, className, text) {
+
+    const element = document.createElement(tag);
+
+    if (className) {
+
+        element.className = className;
+
+    }
+
+    if (text !== undefined) {
+
+        element.textContent = text;
+
+    }
+
+    return element;
+
+}
+
+
+// ======================================
+// 3. Retrieve data from Flask API
+// ======================================
+
+async function fetchData(url) {
+
+    const response = await fetch(url, {
+        cache: "no-store"
+    });
+
+    if (!response.ok) {
+
+        throw new Error(
+            `API request failed: HTTP ${response.status}`
+        );
+
+    }
+
+    return response.json();
+
+}
+
+function roomQuery(roomId, source) {
+
+    const params = new URLSearchParams({
+        room_id: roomId
+    });
+
+    if (source) {
+
+        params.set("source", source);
+
+    }
+
+    return params.toString();
+
+}
+
+
+// ======================================
+// 4. Display monitored room cards
+// ======================================
+
+function renderRoomCards(rooms) {
+
+    const container = $("room-cards");
+
+    container.replaceChildren();
+
+    const orderedRooms = [...rooms].sort((a, b) => {
+
+        if (a.id === "lab-a") return -1;
+        if (b.id === "lab-a") return 1;
+
+        return a.name.localeCompare(b.name);
+
+    });
+
+    for (const room of orderedRooms) {
+
+        const latest = room.latest || {};
+
+        const condition =
+            latest.condition || "Awaiting Data";
+
+        const card = createElement(
+            "button",
+            "room-card"
+        );
+
+        card.type = "button";
+
+        const isSelected = room.id === selectedRoom;
+
+        card.classList.toggle(
+            "selected",
+            isSelected
+        );
+
+        card.setAttribute(
+            "aria-pressed",
+            String(isSelected)
+        );
+
+        card.append(
+
+            createElement(
+                "span",
+                "room-name",
+                room.name
+            ),
+
+            createElement(
+                "span",
+                "room-temperature",
+                formatValue(latest.temperature, "°C")
+            ),
+
+            createElement(
+                "span",
+                "room-humidity",
+                `Humidity: ${formatValue(latest.humidity, "%")}`
+            ),
+
+            createElement(
+                "span",
+                `status-badge ${statusClass(condition)}`,
+                condition
+            ),
+
+            createElement(
+                "span",
+                "room-meta",
+                sourceLabel(latest.source)
+            ),
+
+            createElement(
+                "span",
+                "room-meta",
+                formatTimestamp(latest.timestamp)
+            ),
+
+            createElement(
+                "span",
+                "room-selection",
+                isSelected
+                    ? "Selected room"
+                    : "View room details"
+            )
+
+        );
+
+        card.addEventListener("click", () => {
+
+            if (selectedRoom !== room.id) {
+
+                selectedRoom = room.id;
+
+                $("room-detail").hidden = true;
+
+                refreshDashboard();
+
+            }
+
+        });
+
+        container.appendChild(card);
+
+    }
+
+}
+
+
+// ======================================
+// 5. Display selected room measurements
+// ======================================
+
+function measurementClass(value, minimum, maximum) {
+
+    if (value === null || value === undefined) {
+
+        return "";
+
+    }
+
+    if (value > maximum) return "high";
+
+    if (value < minimum) return "low";
+
+    return "normal";
+
+}
+
+function renderRoomDetails(room, latest) {
+
+    const thresholds = room.thresholds;
+
+    const assessment = latest.assessment || {};
+
+    const condition =
+        latest.condition || "Awaiting Data";
+
+    $("selected-room-name").textContent =
+        `${room.name} — Room Details`;
+
+    $("profile-name").textContent =
+        thresholds.name || "Environmental Profile";
+
+    $("selected-source").textContent =
+        sourceLabel(latest.source);
+
+    $("temperature-value").textContent =
+        formatValue(latest.temperature, "°C");
+
+    $("humidity-value").textContent =
+        formatValue(latest.humidity, "%");
+
+    $("temperature-range").textContent =
+        `Configured range: ${thresholds.temperature_min}–${thresholds.temperature_max}°C`;
+
+    $("humidity-range").textContent =
+        `Configured range: ${thresholds.humidity_min}–${thresholds.humidity_max}%`;
+
+    $("temperature-value").className =
+        "metric-value";
+
+    $("humidity-value").className =
+        "metric-value";
+
+    if (latest.status === "active") {
+
+        const readingThresholds =
+            latest.thresholds || thresholds;
+
+        $("temperature-value").className =
+            `metric-value ${measurementClass(
+                latest.temperature,
+                readingThresholds.temperature_min,
+                readingThresholds.temperature_max
+            )}`;
+
+        $("humidity-value").className =
+            `metric-value ${measurementClass(
+                latest.humidity,
+                readingThresholds.humidity_min,
+                readingThresholds.humidity_max
+            )}`;
+
+    }
+
+    if (condition === "Data Outdated") {
+
+        $("sensor-status").textContent =
+            "Data Outdated";
+
+    } else if (!latest.timestamp) {
+
+        $("sensor-status").textContent =
+            "Awaiting Data";
+
+    } else {
+
+        $("sensor-status").textContent =
+            `${sourceLabel(latest.source)} Active`;
+
+    }
+
+    $("last-reading-time").textContent =
+        `Last reading: ${formatTimestamp(latest.timestamp)}`;
+
+    $("assessment-panel").className =
+        `assessment-panel ${statusClass(condition)}`;
+
+    $("environmental-condition").textContent =
+        condition;
+
+    $("assessment-message").textContent =
+        assessment.message ||
+        "Environmental assessment unavailable.";
+
+    $("recommended-action").textContent =
+        assessment.recommended_action ||
+        "Check monitoring data.";
+
+}
+
+
+// ======================================
+// 6. Create environmental graphs
+// ======================================
+
+function createTrendChart(canvasId, readings, field,
+                          label, unit, color) {
+
+    const points = readings.map(reading => ({
+
+        x: new Date(reading.timestamp).getTime(),
+
+        y: reading[field]
+
+    }));
+
+    const start = points.length
+        ? points[0].x
+        : Date.now() - 60000;
+
+    const end = points.length
+        ? points[points.length - 1].x
+        : Date.now();
+
+    return new Chart($(canvasId), {
+
         type: "line",
 
         data: {
-            labels: [],
 
             datasets: [{
+
                 label: label,
-                data: [],
-                borderColor: colour,
-                backgroundColor: colour,
+
+                data: points,
+
+                borderColor: color,
+
+                backgroundColor: color,
+
+                pointRadius: 4,
+
+                pointHoverRadius: 7,
+
                 borderWidth: 2,
-                tension: 0.3,
+
+                tension: 0,
+
                 fill: false,
-                pointRadius: 3,
-                pointHoverRadius: 5
+
+                spanGaps: false,
+
+                segment: {
+
+                    borderColor: context => {
+
+                        const gap =
+                            context.p1.parsed.x -
+                            context.p0.parsed.x;
+
+                        return gap > MAX_SAMPLE_GAP
+                            ? "transparent"
+                            : color;
+
+                    }
+
+                }
+
             }]
+
         },
 
         options: {
+
             responsive: true,
+
             maintainAspectRatio: false,
+
             animation: false,
 
+            interaction: {
+                mode: "nearest",
+                intersect: false
+            },
+
             plugins: {
+
                 legend: {
+
                     display: true,
+
                     position: "top"
+
+                },
+
+                tooltip: {
+
+                    callbacks: {
+
+                        title: items => {
+
+                            return formatTimestamp(
+                                items[0].parsed.x
+                            );
+
+                        },
+
+                        label: context => {
+
+                            return `${label}: ${context.parsed.y.toFixed(1)}${unit}`;
+
+                        },
+
+                        afterLabel: context => {
+
+                            const reading =
+                                readings[context.dataIndex];
+
+                            return reading.condition;
+
+                        }
+
+                    }
+
                 }
+
             },
 
             scales: {
+
                 x: {
+
+                    type: "linear",
+
+                    min: start === end
+                        ? start - 60000
+                        : start,
+
+                    max: start === end
+                        ? end + 60000
+                        : end,
+
                     title: {
+
                         display: true,
-                        text: "Date and Time"
+
+                        text: "Date and Time (UK)"
+
                     },
 
                     ticks: {
-                        maxTicksLimit: 5,
+
+                        maxTicksLimit: 6,
+
                         maxRotation: 0,
-                        autoSkip: true
+
+                        callback: value => [
+
+                            formatDate(value),
+
+                            formatTime(value)
+
+                        ]
+
                     }
+
                 },
 
                 y: {
+
                     title: {
+
                         display: true,
-                        text: unit
+
+                        text: `${label} (${unit})`
+
                     }
+
                 }
+
             }
+
         }
+
     });
+
 }
 
+function renderCharts(readings) {
 
-// Initialise graphs
-function initialiseCharts() {
+    if (temperatureChart) {
 
-    if (typeof Chart === "undefined") {
-        console.warn(
-            "Chart.js is not loaded. " +
-            "The cards and history will still update."
-        );
-        return;
+        temperatureChart.destroy();
+
     }
 
-    temperatureChart = createChart(
-        "temperatureChart",
+    if (humidityChart) {
+
+        humidityChart.destroy();
+
+    }
+
+    temperatureChart = createTrendChart(
+
+        "temperature-chart",
+
+        readings,
+
+        "temperature",
+
         "Temperature",
-        "#ef4444",
-        "Temperature (°C)"
+
+        "°C",
+
+        "#172554"
+
     );
 
-    humidityChart = createChart(
-        "humidityChart",
+    humidityChart = createTrendChart(
+
+        "humidity-chart",
+
+        readings,
+
+        "humidity",
+
         "Humidity",
-        "#3b82f6",
-        "Humidity (%)"
+
+        "%",
+
+        "#0891b2"
+
     );
+
 }
 
 
 // ======================================
-// 4. Add new readings to graphs
+// 7. Display stored measurement history
 // ======================================
 
-function addReadingToChart(chart, dateTime, value) {
+function renderHistory(readings) {
 
-    if (!chart) {
-        return;
-    }
+    const tbody = $("history-body");
 
-    chart.data.labels.push(dateTime);
-    chart.data.datasets[0].data.push(value);
+    tbody.replaceChildren();
 
-    if (chart.data.labels.length > MAX_READINGS) {
-        chart.data.labels.shift();
-        chart.data.datasets[0].data.shift();
-    }
+    $("history-count").textContent =
+        `Showing ${readings.length} stored measurements`;
 
-    chart.update("none");
-}
+    if (readings.length === 0) {
 
+        const row = document.createElement("tr");
 
-// ======================================
-// 5. Update recent measurements table
-// ======================================
-
-function addReadingToTable(date, temperature, humidity) {
-
-    if (!readingsTable) {
-        return;
-    }
-
-    const formattedDate = formatTableDate(date);
-    const formattedTime = formatTableTime(date);
-
-    // Provisional environmental thresholds
-    // These are demonstration limits, not certified
-    // classroom safety standards.
-    const temperatureNormal =
-        temperature >= 18 && temperature <= 27;
-
-    const humidityNormal =
-        humidity >= 30 && humidity <= 70;
-
-    const normal =
-        temperatureNormal && humidityNormal;
-
-    // Create a new table row
-    const row = document.createElement("tr");
-
-    // Add the four measurement columns
-    const values = [
-        formattedDate,
-        formattedTime,
-        temperature.toFixed(1),
-        humidity.toFixed(1)
-    ];
-
-    values.forEach(value => {
-        const cell = document.createElement("td");
-        cell.textContent = value;
-        row.appendChild(cell);
-    });
-
-    // Add the environmental condition column
-    const conditionCell = document.createElement("td");
-    const conditionLabel = document.createElement("span");
-
-    conditionLabel.className = normal
-        ? "condition condition-normal"
-        : "condition condition-abnormal";
-
-    if (normal) {
-        conditionLabel.textContent = "Normal";
-    } else if (!temperatureNormal && !humidityNormal) {
-        conditionLabel.textContent =
-            "Temp & Humidity Alert";
-    } else if (!temperatureNormal) {
-        conditionLabel.textContent =
-            "Temperature Alert";
-    } else {
-        conditionLabel.textContent =
-            "Humidity Alert";
-    }
-
-    conditionCell.appendChild(conditionLabel);
-    row.appendChild(conditionCell);
-
-    // Insert newest reading first
-    readingsTable.prepend(row);
-
-    // Keep only the latest 20 readings
-    while (readingsTable.rows.length > MAX_READINGS) {
-        readingsTable.deleteRow(
-            readingsTable.rows.length - 1
+        const cell = createElement(
+            "td",
+            "",
+            "No measurements available for this room and source."
         );
+
+        cell.colSpan = 6;
+
+        row.appendChild(cell);
+
+        tbody.appendChild(row);
+
+        return;
+
     }
+
+    // API returns oldest first.
+    // Display newest first in the table.
+
+    const newestFirst = [...readings].reverse();
+
+    for (const reading of newestFirst) {
+
+        const row = document.createElement("tr");
+
+        row.append(
+
+            createElement(
+                "td", "",
+                formatDate(reading.timestamp)
+            ),
+
+            createElement(
+                "td", "",
+                formatTime(reading.timestamp)
+            ),
+
+            createElement(
+                "td", "",
+                formatValue(reading.temperature)
+            ),
+
+            createElement(
+                "td", "",
+                formatValue(reading.humidity)
+            )
+
+        );
+
+        const conditionCell =
+            document.createElement("td");
+
+        conditionCell.appendChild(
+
+            createElement(
+
+                "span",
+
+                `status-badge ${statusClass(reading.condition)}`,
+
+                reading.condition
+
+            )
+
+        );
+
+        row.appendChild(conditionCell);
+
+        row.appendChild(
+
+            createElement(
+                "td", "",
+                sourceLabel(reading.source)
+            )
+
+        );
+
+        tbody.appendChild(row);
+
+    }
+
 }
 
 
 // ======================================
-// 6. Fetch simulated readings from Flask
+// 8. Refresh the complete dashboard
 // ======================================
 
-let requestInProgress = false;
+async function refreshDashboard() {
 
-async function updateDashboard() {
+    const currentRequest = ++requestVersion;
 
-    if (requestInProgress) {
-        return;
-    }
-
-    requestInProgress = true;
+    const sourceFilter =
+        $("source-filter").value;
 
     try {
 
-        const response = await fetch("/api/readings", {
-            cache: "no-store"
-        });
+        const roomsUrl = sourceFilter
 
-        if (!response.ok) {
+            ? `/api/rooms?source=${encodeURIComponent(sourceFilter)}`
+
+            : "/api/rooms";
+
+        const roomData = await fetchData(roomsUrl);
+
+        if (currentRequest !== requestVersion) {
+
+            return;
+
+        }
+
+        const rooms = roomData.rooms || [];
+
+        if (!rooms.length) {
+
             throw new Error(
-                "Sensor API returned HTTP " + response.status
+                "No monitored rooms configured."
             );
+
         }
 
-        const data = await response.json();
-
-        const temperature = Number(data.temperature);
-        const humidity = Number(data.humidity);
-
-        if (
-            !Number.isFinite(temperature) ||
-            !Number.isFinite(humidity)
-        ) {
-            throw new Error("Invalid sensor values received");
-        }
-
-        // Browser date and time
-        const now = new Date();
-
-        const fullDateTime = formatFullDateTime(now);
-        const chartDateTime = formatChartDateTime(now);
-
-
-        // Update temperature card
-        if (temperatureElement) {
-            temperatureElement.textContent =
-                temperature.toFixed(1) + " °C";
-        }
-
-        // Update humidity card
-        if (humidityElement) {
-            humidityElement.textContent =
-                humidity.toFixed(1) + " %";
-        }
-
-        // Update sensor connection status
-        if (statusElement) {
-            statusElement.textContent =
-                data.source === "simulation"
-                    ? "Simulation Active"
-                    : "Sensor Active";
-        }
-
-        // Update temperature graph
-        addReadingToChart(
-            temperatureChart,
-            chartDateTime,
-            temperature
+        let room = rooms.find(
+            item => item.id === selectedRoom
         );
 
-        // Update humidity graph
-        addReadingToChart(
-            humidityChart,
-            chartDateTime,
-            humidity
-        );
+        if (!room) {
 
-        // Update recent measurements table
-        addReadingToTable(
-            now,
-            temperature,
-            humidity
-        );
+            room = rooms[0];
 
-        // Update last refreshed timestamp
-        if (lastUpdatedElement) {
-            lastUpdatedElement.textContent =
-                "Last updated: " + fullDateTime;
+            selectedRoom = room.id;
+
         }
+
+        // Keep history and latest measurements
+        // on the same data source.
+
+        const source =
+            sourceFilter ||
+            room.latest?.source ||
+            "";
+
+        const query = roomQuery(
+            selectedRoom,
+            source
+        );
+
+        const [latest, history] = await Promise.all([
+
+            fetchData(`/api/readings?${query}`),
+
+            fetchData(
+                `/api/history?${query}&limit=${MAX_READINGS}`
+            )
+
+        ]);
+
+        if (currentRequest !== requestVersion) {
+
+            return;
+
+        }
+
+        // Use the selected room's latest response
+        // for consistent room card information.
+
+        room.latest = latest;
+
+        renderRoomCards(rooms);
+
+        renderRoomDetails(room, latest);
+
+        $("room-detail").hidden = false;
+
+        renderCharts(history.readings || []);
+
+        renderHistory(history.readings || []);
+
+        $("connection-message").className =
+            "connection-message";
+
+        $("connection-message").textContent =
+            "Connected to ClassSense REST API";
+
+        $("last-refresh").textContent =
+            `Dashboard last refreshed: ${formatTimestamp(Date.now())}`;
 
     } catch (error) {
 
-        console.error("ClassSense error:", error);
+        if (currentRequest !== requestVersion) {
 
-        if (statusElement) {
-            statusElement.textContent =
-                "Connection Error";
+            return;
+
         }
 
-        if (lastUpdatedElement) {
-            lastUpdatedElement.textContent =
-                "Unable to retrieve latest reading.";
-        }
+        console.error(error);
 
-    } finally {
-        requestInProgress = false;
+        $("connection-message").className =
+            "connection-message error";
+
+        $("connection-message").textContent =
+            "Dashboard update failed. Displayed data may be outdated. Check Flask and refresh.";
+
     }
+
 }
 
 
 // ======================================
-// 7. Start automatic monitoring
+// 9. Initialise dashboard
 // ======================================
 
-// Initialise graphs
-initialiseCharts();
+document.addEventListener("DOMContentLoaded", () => {
 
-// Fetch the first reading immediately
-updateDashboard();
+    $("refresh-button").addEventListener(
+        "click",
+        refreshDashboard
+    );
 
-// Refresh every 60 seconds
-setInterval(updateDashboard, UPDATE_INTERVAL);
+    $("source-filter").addEventListener(
+        "change",
+        () => {
+
+            $("room-detail").hidden = true;
+
+            refreshDashboard();
+
+        }
+    );
+
+    refreshDashboard();
+
+    setInterval(
+
+        refreshDashboard,
+
+        REFRESH_INTERVAL
+
+    );
+
+});
